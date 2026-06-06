@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>3D Depth Stitcher – Clean UI</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #0a0f1c;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            color: #eef2ff;
+            padding: 1.5rem;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        .container { max-width: 1400px; width: 100%; }
+        header { text-align: center; margin-bottom: 1.5rem; }
+        header h1 {
+            font-size: 1.9rem; font-weight: 700;
+            background: linear-gradient(135deg, #c084fc, #60a5fa);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        .card {
+            background: #111827dd; backdrop-filter: blur(4px);
+            border: 1px solid #1e293b; border-radius: 1.5rem;
+            margin-bottom: 1.5rem; overflow: hidden;
+        }
+        .card-body { padding: 1.5rem; }
+        .upload-grid { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
+        .upload-group {
+            flex: 1 1 200px; background: #0f172a60; border-radius: 1rem;
+            padding: 0.8rem; border: 1px solid #1e293b;
+        }
+        .upload-group label {
+            font-weight: 600; font-size: 0.8rem; display: flex; align-items: center;
+            gap: 0.3rem; margin-bottom: 0.5rem; color: #cbd5e6;
+        }
+        input[type="file"] {
+            width: 100%; background: #020617; border: 1px solid #334155;
+            border-radius: 0.75rem; padding: 0.5rem; color: white; font-size: 0.75rem;
+        }
+        .depth-hint { font-size: 0.65rem; color: #6c7c9e; margin-top: 0.3rem; }
+        
+        .controls-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem;
+            background: #0f172a40; padding: 1.2rem; border-radius: 1rem; border: 1px solid #1e293b;
+        }
+        .slider-item { display: flex; flex-direction: column; gap: 0.5rem; }
+        .slider-item label { font-size: 0.85rem; font-weight: 600; display: flex; justify-content: space-between; }
+        .slider-item span { color: #60a5fa; }
+        input[type="range"] { width: 100%; accent-color: #3b82f6; cursor: pointer; }
+
+        #viewer {
+            width: 100%; height: 560px; border-radius: 1.2rem; background: #030712;
+            border: 1px solid #1e293b; overflow: hidden;
+        }
+        .status { 
+            text-align: center; margin-top: 1rem; font-size: 0.85rem; background: #0f172a80; 
+            display: inline-block; padding: 0.4rem 1.2rem; border-radius: 30px; 
+            backdrop-filter: blur(4px); width: 100%;
+        }
+        @media (max-width: 800px) { body { padding: 0.8rem; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>🧩 3D Depth Stitcher</h1>
+    </header>
+
+    <div class="card">
+        <div class="card-body">
+            <div class="upload-grid">
+                <div class="upload-group">
+                    <label>🎨 Front Image *</label>
+                    <input type="file" id="frontImg" accept="image/*">
+                    <div class="depth-hint">📊 Front Depth TXT *</div>
+                    <input type="file" id="frontDepth" accept=".txt">
+                </div>
+                <div class="upload-group">
+                    <label>🔙 Back Image</label>
+                    <input type="file" id="backImg" accept="image/*">
+                    <div class="depth-hint">📊 Back Depth TXT</div>
+                    <input type="file" id="backDepth" accept=".txt">
+                </div>
+                <div class="upload-group">
+                    <label>🧭 Left Side Image</label>
+                    <input type="file" id="sideLeftImg" accept="image/*">
+                    <div class="depth-hint">📊 Left Depth TXT</div>
+                    <input type="file" id="sideLeftDepth" accept=".txt">
+                </div>
+                <div class="upload-group">
+                    <label>🧭 Right Side Image</label>
+                    <input type="file" id="sideRightImg" accept="image/*">
+                    <div class="depth-hint">📊 Right Depth TXT</div>
+                    <input type="file" id="sideRightDepth" accept=".txt">
+                </div>
+            </div>
+
+            <div class="controls-grid">
+                <div class="slider-item">
+                    <label>🔻 Mesh Resolution (%) <span id="meshDetailVal">100</span></label>
+                    <input type="range" id="meshDetail" min="10" max="100" step="5" value="100">
+                </div>
+                <div class="slider-item">
+                    <label>🧹 Background Cutout <span id="bgThresholdVal">0.050</span></label>
+                    <input type="range" id="bgThreshold" min="0.0" max="0.35" step="0.005" value="0.05">
+                </div>
+                <div class="slider-item">
+                    <label>✂️ Stretched Edge Filter <span id="tearThresholdVal">0.15</span></label>
+                    <input type="range" id="tearThreshold" min="0.01" max="1.0" step="0.01" value="0.15">
+                </div>
+                <div class="slider-item">
+                    <label>📏 Front & Back Depth Factor <span id="fbDepthVal">1.20</span></label>
+                    <input type="range" id="fbDepth" min="0.1" max="3.8" step="0.05" value="1.2">
+                </div>
+                <div class="slider-item">
+                    <label>📏 Sides Depth Factor <span id="sideDepthVal">1.20</span></label>
+                    <input type="range" id="sideDepth" min="0.1" max="3.8" step="0.05" value="1.2">
+                </div>
+                <div class="slider-item">
+                    <label>↔️ Sides Length Factor <span id="sidesLenVal">1.00</span></label>
+                    <input type="range" id="sidesLen" min="0.1" max="2" step="0.01" value="1">
+                </div>
+                <div class="slider-item">
+                    <label>🗜️ Bring Sides Closer <span id="sidesDistVal">0.00</span></label>
+                    <input type="range" id="sidesDist" min="-5" max="5" step="0.01" value="0">
+                </div>
+                <div class="slider-item">
+                    <label>🗜️ Bring Front/Back Closer <span id="fbDistVal">0.00</span></label>
+                    <input type="range" id="fbDist" min="-5" max="5" step="0.01" value="0">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="viewer"></div>
+    <div class="status" id="statusMsg">📌 Upload Front Image + Depth TXT to begin. Real-time updates active.</div>
+</div>
+
+<script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.128.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/" } }
+</script>
+
+<script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // DOM Elements
+    const files = {
+        frontImg: document.getElementById('frontImg'), frontDepth: document.getElementById('frontDepth'),
+        backImg: document.getElementById('backImg'), backDepth: document.getElementById('backDepth'),
+        sideLeftImg: document.getElementById('sideLeftImg'), sideLeftDepth: document.getElementById('sideLeftDepth'),
+        sideRightImg: document.getElementById('sideRightImg'), sideRightDepth: document.getElementById('sideRightDepth')
+    };
+    
+    const sliders = {
+        meshDetail: document.getElementById('meshDetail'),
+        bgThreshold: document.getElementById('bgThreshold'),
+        tearThreshold: document.getElementById('tearThreshold'),
+        fbDepth: document.getElementById('fbDepth'),
+        sideDepth: document.getElementById('sideDepth'),
+        sidesLen: document.getElementById('sidesLen'),
+        sidesDist: document.getElementById('sidesDist'),
+        fbDist: document.getElementById('fbDist')
+    };
+
+    const statusDiv = document.getElementById('statusMsg');
+    const viewerDiv = document.getElementById('viewer');
+
+    // Three.js State
+    let scene, camera, renderer, controls;
+    let activeMeshes = [];
+    let leftSideMesh = null, rightSideMesh = null, frontMeshObj = null, backMeshObj = null;
+    let leftSideBasePosition = new THREE.Vector3();
+    let rightSideBasePosition = new THREE.Vector3();
+    let currentStitchId = 0; // Prevent duplicate race conditions
+
+    function clearScene() {
+        if (!scene) return;
+        activeMeshes.forEach(obj => {
+            if (obj.parent) scene.remove(obj);
+            if (obj.geometry) obj.geometry.dispose();
+            if (obj.material) { if (obj.material.map) obj.material.map.dispose(); obj.material.dispose(); }
+        });
+        activeMeshes = []; 
+        leftSideMesh = null; rightSideMesh = null; 
+        frontMeshObj = null; backMeshObj = null;
+    }
+
+    function initThree() {
+        if (renderer) return;
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x030712);
+        scene.fog = new THREE.FogExp2(0x030712, 0.012);
+        camera = new THREE.PerspectiveCamera(42, viewerDiv.clientWidth/viewerDiv.clientHeight, 0.05, 30);
+        camera.position.set(2.8, 2.2, 4.5); camera.lookAt(0, 0.2, 0);
+        
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(viewerDiv.clientWidth, viewerDiv.clientHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        viewerDiv.appendChild(renderer.domElement);
+        
+        controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; controls.dampingFactor = 0.06;
+
+        const ambient = new THREE.AmbientLight(0x3a4466, 0.65); scene.add(ambient);
+        const mainDir = new THREE.DirectionalLight(0xfff5e0, 1.2);
+        mainDir.position.set(2.5, 3, 2); mainDir.castShadow = true;
+        scene.add(mainDir);
+        const fill = new THREE.PointLight(0x4f7faa, 0.5); fill.position.set(-1, 1.2, 1.5); scene.add(fill);
+        const rim = new THREE.PointLight(0xffaa66, 0.45); rim.position.set(0.5, 1.2, -2.2); scene.add(rim);
+        
+        const grid = new THREE.GridHelper(7, 20, 0x5f7fbf, 0x2a3a5a); grid.position.y = -1.8;
+        grid.material.transparent = true; grid.material.opacity = 0.2; scene.add(grid);
+
+        function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = viewerDiv.clientWidth / viewerDiv.clientHeight;
+            camera.updateProjectionMatrix(); renderer.setSize(viewerDiv.clientWidth, viewerDiv.clientHeight);
+        });
+    }
+
+    function loadTextureFromFile(file) {
+        return new Promise((resolve, reject) => {
+            if (!file) return resolve(null);
+            const url = URL.createObjectURL(file);
+            new THREE.TextureLoader().load(url, tex => { URL.revokeObjectURL(url); resolve(tex); }, undefined, err => reject(err));
+        });
+    }
+
+    async function parseDepthTxt(file) {
+        if (!file) return null;
+        const text = await file.text();
+        const lines = text.trim().split(/\r?\n/);
+        const values = new Float32Array(lines.length);
+        const bgThresh = parseFloat(sliders.bgThreshold.value);
+
+        for (let i = 0; i < lines.length; i++) {
+            let v = parseFloat(lines[i]); if (isNaN(v)) v = 0;
+            let norm = Math.min(65535, Math.max(0, v)) / 65535.0;
+            values[i] = norm < bgThresh ? 0.0 : norm; // Map background to exactly 0
+        }
+        return values;
+    }
+
+    function createDisplacedPlane(texture, depthArray, imgW, imgH, planeWidth, planeHeight, axis, depthScale, detailPercent, tearThreshold) {
+        if (!texture || !depthArray) return null;
+        let segW = Math.max(4, Math.floor((imgW-1) * detailPercent/100));
+        let segH = Math.max(4, Math.floor((imgH-1) * detailPercent/100));
+        
+        const geom = new THREE.PlaneGeometry(planeWidth, planeHeight, segW, segH);
+        const pos = geom.attributes.position, uvs = geom.attributes.uv;
+        
+        // 1. Displace Vertices
+        for (let i = 0; i < pos.count; i++) {
+            const u = uvs.getX(i), v = uvs.getY(i);
+            const px = Math.min(imgW-1, Math.floor(u * (imgW-1)));
+            const py = Math.min(imgH-1, Math.floor((1-v) * (imgH-1)));
+            const disp = (depthArray[py * imgW + px] || 0) * depthScale;
+            
+            if (axis === 'Z') pos.setZ(i, disp);
+            else if (axis === 'negZ') pos.setZ(i, -disp);
+        }
+
+        // 2. Erase Background & Remove stretched polygons
+        const indices = geom.getIndex().array;
+        const newIndices = [];
+        const maxGapZ = tearThreshold * depthScale; 
+
+        for (let i = 0; i < indices.length; i += 3) {
+            const a = indices[i], b = indices[i+1], c = indices[i+2];
+            const zA = pos.getZ(a), zB = pos.getZ(b), zC = pos.getZ(c);
+
+            // Background Removal: If ALL 3 vertices of this triangle are at depth 0, drop it.
+            // This completely deletes the background plane from the mesh.
+            if (Math.abs(zA) < 0.0001 && Math.abs(zB) < 0.0001 && Math.abs(zC) < 0.0001) {
+                continue; 
+            }
+
+            // Tearing Filter: If the height difference between vertices is too large, drop it.
+            if (tearThreshold < 1.0) {
+                if (Math.abs(zA - zB) > maxGapZ || Math.abs(zA - zC) > maxGapZ || Math.abs(zB - zC) > maxGapZ) {
+                    continue;
+                }
+            }
+
+            newIndices.push(a, b, c);
+        }
+        geom.setIndex(newIndices);
+
+        geom.computeVertexNormals();
+        const mat = new THREE.MeshStandardMaterial({ 
+            map: texture, 
+            side: THREE.DoubleSide, 
+            roughness: 0.6, 
+            metalness: 0.1,
+            transparent: true,
+            alphaTest: 0.1 // Clean up edges slightly
+        });
+        const mesh = new THREE.Mesh(geom, mat);
+        mesh.castShadow = true;
+        return mesh;
+    }
+
+    function getMaxLocalZ(mesh) {
+        if (!mesh || !mesh.geometry) return 0;
+        const pos = mesh.geometry.attributes.position;
+        let max = 0;
+        for (let i = 0; i < pos.count; i++) { const z = pos.getZ(i); if (z > max) max = z; }
+        return max;
+    }
+
+    // Transform Updater (Runs instantly without rebuilding mesh)
+    function updateTransforms() {
+        const sideDist = parseFloat(sliders.sidesDist.value);
+        const fbDist = parseFloat(sliders.fbDist.value);
+        const len = parseFloat(sliders.sidesLen.value);
+        
+        document.getElementById('sidesDistVal').textContent = sideDist.toFixed(2);
+        document.getElementById('sidesLenVal').textContent = len.toFixed(2);
+        document.getElementById('fbDistVal').textContent = fbDist.toFixed(2);
+
+        // Adjust Sides
+        if (leftSideMesh) {
+            leftSideMesh.position.copy(leftSideBasePosition).add(new THREE.Vector3(sideDist, 0, 0));
+            leftSideMesh.scale.set(len, 1, 1);
+        }
+        if (rightSideMesh) {
+            rightSideMesh.position.copy(rightSideBasePosition).add(new THREE.Vector3(-sideDist, 0, 0));
+            rightSideMesh.scale.set(len, 1, 1);
+        }
+
+        // Adjust Front & Back
+        if (frontMeshObj) {
+            frontMeshObj.position.set(0, 0, -fbDist); 
+        }
+        if (backMeshObj) {
+            backMeshObj.position.set(0, 0, -0.01 + fbDist); 
+        }
+    }
+
+    // Main Builder
+    async function stitchScene() {
+        if (!files.frontImg.files[0] || !files.frontDepth.files[0]) {
+            statusDiv.innerHTML = "❌ Front image and Depth TXT are required."; return;
+        }
+        
+        const stitchId = ++currentStitchId; // Lock this execution
+        statusDiv.innerHTML = "📦 Processing real-time changes...";
+        
+        try {
+            const fbScale = parseFloat(sliders.fbDepth.value);
+            const sideScale = parseFloat(sliders.sideDepth.value);
+            const detail = parseFloat(sliders.meshDetail.value);
+            const tearThreshold = parseFloat(sliders.tearThreshold.value);
+
+            // Await async resources
+            const frontTex = await loadTextureFromFile(files.frontImg.files[0]);
+            const frontDepthArr = await parseDepthTxt(files.frontDepth.files[0]);
+            
+            // Abort if another render started while we were loading
+            if (stitchId !== currentStitchId) return;
+
+            const imgW = frontTex.image.width, imgH = frontTex.image.height;
+
+            initThree(); clearScene();
+
+            // 1. Build Front
+            const frontWidth = 4.0, frontHeight = frontWidth * (imgH/imgW);
+            const frontMesh = createDisplacedPlane(frontTex, frontDepthArr, imgW, imgH, frontWidth, frontHeight, 'Z', fbScale, detail, tearThreshold);
+            scene.add(frontMesh); activeMeshes.push(frontMesh);
+            frontMeshObj = frontMesh;
+            const maxFrontZ = getMaxLocalZ(frontMesh);
+
+            // 2. Build Back
+            let maxBackZ = 0;
+            if (files.backImg.files[0] && files.backDepth.files[0]) {
+                const backTex = await loadTextureFromFile(files.backImg.files[0]);
+                const backDepthArr = await parseDepthTxt(files.backDepth.files[0]);
+                
+                if (stitchId !== currentStitchId) return; // check again
+
+                const backMesh = createDisplacedPlane(backTex, backDepthArr, backTex.image.width, backTex.image.height, frontWidth, frontHeight, 'Z', fbScale, detail, tearThreshold);
+                
+                backMesh.position.set(0, 0, -0.01);
+                backMesh.rotation.y = Math.PI; 
+                scene.add(backMesh); activeMeshes.push(backMesh);
+                backMeshObj = backMesh;
+                maxBackZ = getMaxLocalZ(backMesh); 
+            }
+
+            const totalDepth = maxFrontZ + maxBackZ + 0.02; 
+            const depthMid = (maxFrontZ - maxBackZ) / 2;
+
+            // 3. Helper for Sides
+            async function buildSide(imgFile, depthFile, axis) {
+                if (!imgFile || !depthFile) return null;
+                const tex = await loadTextureFromFile(imgFile);
+                const depthArr = await parseDepthTxt(depthFile);
+                if (stitchId !== currentStitchId) return null;
+                return createDisplacedPlane(tex, depthArr, tex.image.width, tex.image.height, totalDepth, frontHeight, axis, sideScale, detail, tearThreshold);
+            }
+
+            // 4. Build Left Side
+            leftSideMesh = await buildSide(files.sideLeftImg.files[0], files.sideLeftDepth.files[0], 'negZ');
+            if (stitchId !== currentStitchId) return;
+            if (leftSideMesh) {
+                leftSideMesh.position.set(-frontWidth/2 - 0.02, 0, depthMid);
+                leftSideMesh.rotation.y = Math.PI/2; 
+                scene.add(leftSideMesh); activeMeshes.push(leftSideMesh);
+                leftSideBasePosition.copy(leftSideMesh.position);
+            }
+
+            // 5. Build Right Side
+            rightSideMesh = await buildSide(files.sideRightImg.files[0], files.sideRightDepth.files[0], 'negZ');
+            if (stitchId !== currentStitchId) return;
+            if (rightSideMesh) {
+                rightSideMesh.position.set(frontWidth/2 + 0.02, 0, depthMid);
+                rightSideMesh.rotation.y = -Math.PI/2; 
+                scene.add(rightSideMesh); activeMeshes.push(rightSideMesh);
+                rightSideBasePosition.copy(rightSideMesh.position);
+            }
+
+            // Apply Transform Sliders instantly
+            updateTransforms(); 
+            controls.target.set(0, 0.1, 0); controls.update();
+            statusDiv.innerHTML = `✅ Render Complete | Mesh: ${detail}%`;
+
+        } catch (err) {
+            statusDiv.innerHTML = `❌ Error: ${err.message}`;
+        }
+    }
+
+    // Events Setup
+    let rebuildTimeout;
+    function triggerRebuild() {
+        if (!files.frontImg.files[0] || !files.frontDepth.files[0]) return;
+        clearTimeout(rebuildTimeout);
+        rebuildTimeout = setTimeout(stitchScene, 150); 
+    }
+
+    // These trigger a full mesh rebuild
+    Object.values(files).forEach(input => input.addEventListener('change', triggerRebuild));
+    sliders.meshDetail.addEventListener('input', (e) => { document.getElementById('meshDetailVal').textContent = e.target.value; triggerRebuild(); });
+    sliders.bgThreshold.addEventListener('input', (e) => { document.getElementById('bgThresholdVal').textContent = parseFloat(e.target.value).toFixed(3); triggerRebuild(); });
+    sliders.tearThreshold.addEventListener('input', (e) => { document.getElementById('tearThresholdVal').textContent = parseFloat(e.target.value).toFixed(2); triggerRebuild(); });
+    sliders.fbDepth.addEventListener('input', (e) => { document.getElementById('fbDepthVal').textContent = parseFloat(e.target.value).toFixed(2); triggerRebuild(); });
+    sliders.sideDepth.addEventListener('input', (e) => { document.getElementById('sideDepthVal').textContent = parseFloat(e.target.value).toFixed(2); triggerRebuild(); });
+
+    // These instantly update Transforms without rebuilding
+    sliders.sidesLen.addEventListener('input', updateTransforms);
+    sliders.sidesDist.addEventListener('input', updateTransforms);
+    sliders.fbDist.addEventListener('input', updateTransforms);
+
+</script>
+</body>
+</html>
